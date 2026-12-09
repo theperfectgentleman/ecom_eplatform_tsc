@@ -1110,12 +1110,27 @@ const Dashboard = () => {
       { name: 'Unassigned', value: reg.unassigned }
     ].filter(item => item.value > 0);
 
-    const total = rows.reduce((sum, row) => sum + row.value, 0);
+    const total = rows.reduce((sum, row) => sum + Number(row.value), 0);
     return rows.map((row) => ({
       ...row,
-      share: total > 0 ? (row.value / total) * 100 : 0,
+      value: Number(row.value),
+      share: total > 0 ? (Number(row.value) / total) * 100 : 0,
     }));
   }, [aggregates]);
+
+  const registrarTotal = useMemo(
+    () => registrarData.reduce((sum, row) => sum + row.value, 0),
+    [registrarData]
+  );
+
+  const chvCaptured = useMemo(() => {
+    const row = registrarData.find((item) => item.name === 'Volunteer (CHV)');
+    const count = row?.value ?? 0;
+    return {
+      count,
+      share: registrarTotal > 0 ? (count / registrarTotal) * 100 : 0,
+    };
+  }, [registrarData, registrarTotal]);
 
   const registrarYAxisFormatter = (value: number) => {
     if (registrarDisplayMode === 'percentage') {
@@ -2006,65 +2021,111 @@ const Dashboard = () => {
 
         <Card className="flex flex-col">
           <CardHeader>
-            <div className="flex items-center justify-between">
-              <CardTitleWithInfo
-                title="Registrar Breakdown"
-                info="Breakdown of unique patient registrations by the type of user who registered them (Clinician vs Volunteer/CHV)."
-              />
-              <div className="inline-flex items-center gap-1 rounded-md border bg-muted/20 p-0.5">
-                <Button
-                  type="button"
-                  size="sm"
-                  variant={registrarDisplayMode === 'count' ? 'default' : 'ghost'}
-                  className="h-7 px-2 text-xs"
-                  onClick={() => setRegistrarDisplayMode('count')}
-                >
-                  Counts
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant={registrarDisplayMode === 'percentage' ? 'default' : 'ghost'}
-                  className="h-7 px-2 text-xs"
-                  onClick={() => setRegistrarDisplayMode('percentage')}
-                >
-                  %
-                </Button>
-              </div>
-            </div>
-            <CardDescription>Registration source for {timeframeConfig.label.toLowerCase()}</CardDescription>
+            <CardTitleWithInfo
+              title="Registrar Breakdown"
+              info="Unique patients by the account type assigned to the registration. Volunteer is the CHV account type. Counts are every documented patient in the current region or district, and they are not limited to the selected time window. Share is each count divided by that total."
+            />
+            <CardDescription>
+              Clients captured by registrar type, as a share of all documented patients in {selectedScopeLabel.toLowerCase()}
+            </CardDescription>
           </CardHeader>
-          <CardContent className="flex flex-1 items-center justify-center min-h-[260px]">
+          <CardContent className="flex flex-1 flex-col min-h-[260px]">
             {registrarData.length === 0 ? (
               <div className="flex h-[260px] w-full items-center justify-center rounded-lg border border-dashed text-sm text-muted-foreground">
                 No registrar distribution data available.
               </div>
             ) : (
-              <ResponsiveContainer width="100%" height={260}>
-                <BarChart data={registrarData} margin={{ top: 20, right: 10, left: -20, bottom: 5 }}>
-                  <CartesianGrid strokeDasharray="3 3" vertical={false} />
-                  <XAxis dataKey="name" tickLine={false} />
-                  <YAxis
-                    tickFormatter={registrarYAxisFormatter}
-                    tickLine={false}
-                    axisLine={false}
-                    domain={registrarDisplayMode === 'percentage' ? [0, 100] : undefined}
-                  />
-                  <RechartsTooltip
-                    cursor={{ fill: 'rgba(0, 0, 0, 0.05)' }}
-                    formatter={registrarTooltipFormatter}
-                  />
-                  <Bar
-                    dataKey={registrarDisplayMode === 'percentage' ? 'share' : 'value'}
-                    name={registrarDisplayMode === 'percentage' ? 'Registrations Share' : 'Registrations'}
-                    radius={[4, 4, 0, 0]}
-                  >
-                    {registrarData.map((_, index) => (
-                      <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
-                    ))}
-                  </Bar>
-                </BarChart>
-              </ResponsiveContainer>
+              <Tabs defaultValue="chart" className="flex w-full flex-1 flex-col">
+                <TabsList className="mb-3 flex h-auto w-full flex-wrap justify-start gap-2 bg-transparent p-0">
+                  <TabsTrigger value="chart" className={dashboardTabTriggerClassName}>Chart</TabsTrigger>
+                  <TabsTrigger value="table" className={dashboardTabTriggerClassName}>Table</TabsTrigger>
+                </TabsList>
+
+                <TabsContent value="chart" className="mt-0 flex flex-1 flex-col">
+                  <div className="mb-2 flex items-center justify-end">
+                    <div className="inline-flex items-center gap-1 rounded-md border bg-muted/20 p-0.5">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant={registrarDisplayMode === 'count' ? 'default' : 'ghost'}
+                        className="h-7 px-2 text-xs"
+                        onClick={() => setRegistrarDisplayMode('count')}
+                      >
+                        Counts
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant={registrarDisplayMode === 'percentage' ? 'default' : 'ghost'}
+                        className="h-7 px-2 text-xs"
+                        onClick={() => setRegistrarDisplayMode('percentage')}
+                      >
+                        %
+                      </Button>
+                    </div>
+                  </div>
+                  <ResponsiveContainer width="100%" height={220}>
+                    <BarChart data={registrarData} margin={{ top: 20, right: 10, left: -20, bottom: 5 }}>
+                      <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                      <XAxis dataKey="name" tickLine={false} />
+                      <YAxis
+                        tickFormatter={registrarYAxisFormatter}
+                        tickLine={false}
+                        axisLine={false}
+                        domain={registrarDisplayMode === 'percentage' ? [0, 100] : undefined}
+                      />
+                      <RechartsTooltip
+                        cursor={{ fill: 'rgba(0, 0, 0, 0.05)' }}
+                        formatter={registrarTooltipFormatter}
+                      />
+                      <Bar
+                        dataKey={registrarDisplayMode === 'percentage' ? 'share' : 'value'}
+                        name={registrarDisplayMode === 'percentage' ? 'Registrations Share' : 'Registrations'}
+                        radius={[4, 4, 0, 0]}
+                      >
+                        {registrarData.map((_, index) => (
+                          <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
+                        ))}
+                      </Bar>
+                    </BarChart>
+                  </ResponsiveContainer>
+                </TabsContent>
+
+                <TabsContent value="table" className="mt-0 space-y-3">
+                  <p className="text-sm text-muted-foreground">
+                    Absolute counts, and each count as a share of documented patients in {selectedScopeLabel.toLowerCase()}. The time window does not filter this card.
+                  </p>
+                  <div className="rounded-lg border">
+                    <div className="grid grid-cols-12 gap-2 border-b bg-muted/30 px-3 py-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                      <div className="col-span-6">Registrar</div>
+                      <div className="col-span-3 text-right">Patients</div>
+                      <div className="col-span-3 text-right">Share</div>
+                    </div>
+                    <div className="divide-y">
+                      {registrarData.map((row) => (
+                        <div
+                          key={row.name}
+                          className={`grid grid-cols-12 gap-2 px-3 py-2.5 text-sm ${row.name === 'Volunteer (CHV)' ? 'bg-emerald-50 font-medium' : ''}`}
+                        >
+                          <div className="col-span-6">{row.name}</div>
+                          <div className="col-span-3 text-right">{row.value.toLocaleString()}</div>
+                          <div className="col-span-3 text-right">{row.share.toFixed(1)}%</div>
+                        </div>
+                      ))}
+                      <div className="grid grid-cols-12 gap-2 px-3 py-2.5 text-sm font-semibold">
+                        <div className="col-span-6">Total documented</div>
+                        <div className="col-span-3 text-right">{registrarTotal.toLocaleString()}</div>
+                        <div className="col-span-3 text-right">100%</div>
+                      </div>
+                    </div>
+                  </div>
+                  <p className="text-sm">
+                    {chvCaptured.count > 0
+                      ? `CHVs captured ${chvCaptured.count.toLocaleString()} of ${registrarTotal.toLocaleString()} documented patients (${chvCaptured.share.toFixed(1)}%).`
+                      : `No documented patients in ${selectedScopeLabel.toLowerCase()} are assigned to a CHV account.`}
+                  </p>
+                </TabsContent>
+              </Tabs>
             )}
           </CardContent>
         </Card>
