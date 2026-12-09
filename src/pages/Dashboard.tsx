@@ -131,6 +131,15 @@ interface DashboardAggregates {
     volunteer: number;
     other: number;
     unassigned: number;
+    districts?: Array<{
+      region: string;
+      district: string;
+      clinician: number;
+      volunteer: number;
+      other: number;
+      unassigned: number;
+      patients: number;
+    }>;
   };
   meta: {
     filtered: boolean;
@@ -1132,6 +1141,23 @@ const Dashboard = () => {
     };
   }, [registrarData, registrarTotal]);
 
+  const registrarByDistrict = useMemo(() => {
+    return (aggregates?.registrar?.districts ?? []).map((row) => {
+      const patients = Number(row.patients) || 0;
+      const volunteer = Number(row.volunteer) || 0;
+      return {
+        region: row.region || 'Unknown',
+        district: row.district || 'Unknown',
+        clinician: Number(row.clinician) || 0,
+        volunteer,
+        other: Number(row.other) || 0,
+        unassigned: Number(row.unassigned) || 0,
+        patients,
+        chvShare: patients > 0 ? (volunteer / patients) * 100 : 0,
+      };
+    });
+  }, [aggregates]);
+
   const registrarYAxisFormatter = (value: number) => {
     if (registrarDisplayMode === 'percentage') {
       return `${Number(value).toFixed(0)}%`;
@@ -1924,9 +1950,9 @@ const Dashboard = () => {
       </Card>
 
       {/* Charts Section */}
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+      <div className="grid gap-4 md:grid-cols-2">
         {/* Gestation Charts */}
-        <Card className="lg:col-span-2">
+        <Card>
           <CardHeader>
             <CardTitleWithInfo
               title="Gestation Timing"
@@ -2023,7 +2049,7 @@ const Dashboard = () => {
           <CardHeader>
             <CardTitleWithInfo
               title="Registrar Breakdown"
-              info="Unique patients by the account type assigned to the registration. Volunteer is the CHV account type. Counts are every documented patient in the current region or district, and they are not limited to the selected time window. Share is each count divided by that total."
+              info="Unique patients by the account type assigned to the registration, including a district split. Volunteer is the CHV account type. Counts are every documented patient in the current region or district, and they are not limited to the selected time window. Share is each count divided by that total."
             />
             <CardDescription>
               Clients captured by registrar type, as a share of all documented patients in {selectedScopeLabel.toLowerCase()}
@@ -2119,10 +2145,45 @@ const Dashboard = () => {
                       </div>
                     </div>
                   </div>
+                  {registrarByDistrict.length > 0 && (
+                    <div className="space-y-2">
+                      <p className="text-sm font-medium">By district</p>
+                      <div className="overflow-x-auto rounded-lg border">
+                        <table className="w-full min-w-[34rem] text-sm">
+                          <thead className="bg-muted/30 text-xs uppercase tracking-wide text-muted-foreground">
+                            <tr>
+                              <th className="px-3 py-2 text-left font-medium">District</th>
+                              <th className="px-3 py-2 text-right font-medium">CHVs</th>
+                              <th className="px-3 py-2 text-right font-medium">Documented</th>
+                              <th className="px-3 py-2 text-right font-medium">CHV share</th>
+                              <th className="px-3 py-2 text-right font-medium">Clinician</th>
+                              <th className="px-3 py-2 text-right font-medium">Other</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y">
+                            {registrarByDistrict.map((row) => (
+                              <tr key={`${row.region}-${row.district}`}>
+                                <td className="px-3 py-2.5">
+                                  <div className="font-medium">{row.district}</div>
+                                  <div className="text-xs text-muted-foreground">{row.region}</div>
+                                </td>
+                                <td className="px-3 py-2.5 text-right font-medium">{row.volunteer.toLocaleString()}</td>
+                                <td className="px-3 py-2.5 text-right">{row.patients.toLocaleString()}</td>
+                                <td className="px-3 py-2.5 text-right">{row.chvShare.toFixed(1)}%</td>
+                                <td className="px-3 py-2.5 text-right">{row.clinician.toLocaleString()}</td>
+                                <td className="px-3 py-2.5 text-right">{row.other.toLocaleString()}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  )}
                   <p className="text-sm">
                     {chvCaptured.count > 0
                       ? `CHVs captured ${chvCaptured.count.toLocaleString()} of ${registrarTotal.toLocaleString()} documented patients (${chvCaptured.share.toFixed(1)}%).`
                       : `No documented patients in ${selectedScopeLabel.toLowerCase()} are assigned to a CHV account.`}
+                    {registrarByDistrict.length > 1 && ` By district: ${registrarByDistrict.map((row) => `${row.volunteer.toLocaleString()} of ${row.patients.toLocaleString()} in ${row.district} (${row.chvShare.toFixed(1)}%)`).join('; ')}.`}
                   </p>
                 </TabsContent>
               </Tabs>
@@ -2131,7 +2192,7 @@ const Dashboard = () => {
         </Card>
 
         {/* Early Registration Insights */}
-        <Card className="md:col-span-2 lg:col-span-3">
+        <Card className="md:col-span-2">
           <CardHeader>
             <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
               <div>
